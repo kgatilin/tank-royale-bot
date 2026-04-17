@@ -1,0 +1,8 @@
+{
+  "name": "Nexus",
+  "version": "1.0.0",
+  "authors": ["kgatilin"],
+  "description": "Competitive Tank Royale bot with wave surfing and guess-factor targeting",
+  "platform": "Python",
+  "programmingLang": "Python 3"
+}
