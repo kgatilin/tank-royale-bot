@@ -1,0 +1,75 @@
+name: Run Battles
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'bots/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  battle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Kotlin
+        run: |
+          curl -L -o kotlin-compiler.zip \
+            https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
+          unzip -q kotlin-compiler.zip -d /opt
+          echo "/opt/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Install Python dependencies
+        run: pip install robocode-tank-royale
+
+      - name: Discover bots
+        id: discover
+        run: |
+          # Find all bot directories (those containing a .json metadata file)
+          BOTS=""
+          for json_file in $(find bots -name "*.json" -type f | sort); do
+            bot_dir=$(dirname "$json_file")
+            BOTS="$BOTS $bot_dir"
+          done
+          BOTS=$(echo "$BOTS" | xargs)
+          echo "bots=$BOTS" >> "$GITHUB_OUTPUT"
+
+          # Count bots
+          BOT_COUNT=$(echo "$BOTS" | wc -w)
+          echo "count=$BOT_COUNT" >> "$GITHUB_OUTPUT"
+          echo "Found $BOT_COUNT bot(s): $BOTS"
+
+      - name: Make boot scripts executable
+        run: find bots -name "*.sh" -exec chmod +x {} \;
+
+      - name: Run round-robin battles
+        if: steps.discover.outputs.count >= 2
+        run: python run_battles.py ${{ steps.discover.outputs.bots }}
+
+      - name: Skip battles (not enough bots)
+        if: steps.discover.outputs.count < 2
+        run: echo "Need at least 2 bots for battles. Currently have ${{ steps.discover.outputs.count }}."
+
+      - name: Commit leaderboard
+        if: steps.discover.outputs.count >= 2
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add LEADERBOARD.md battles/results/
+          git diff --cached --quiet || git commit -m "Update leaderboard after battles"
+          git push
